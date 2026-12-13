@@ -21,14 +21,15 @@ final class Device {
         if(!Settings.Global.putInt(c.getContentResolver(),k,n) || get(c,k)!=n)
             throw new IllegalStateException("写入失败 "+k);
     }
-    static boolean charging(Context c){
-        Intent i=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    static Intent battery(Context c){
+        return c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+    static boolean charging(Intent i){
         return i!=null && i.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)!=0 &&
                 i.getIntExtra(BatteryManager.EXTRA_STATUS,0)==BatteryManager.BATTERY_STATUS_CHARGING;
     }
-    static boolean hold(Context c,boolean game){return prefs(c).getBoolean(Curve.holdKey(game),false)&&charging(c);}
-    static int temp(Context c){
-        Intent i=c.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    static boolean hold(Context c,boolean game,Intent i){return prefs(c).getBoolean(Curve.holdKey(game),false)&&charging(i);}
+    static int temp(Intent i){
         int t=i==null?-999:i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,-999);
         return t>=-300&&t<=900?t:-999;
     }

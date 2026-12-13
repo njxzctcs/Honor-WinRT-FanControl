@@ -11,8 +11,10 @@ import static local.winrt.fancurve.Device.prefs;
 
 final class Games {
     private final GameState state=new GameState();
-    private long cursor;
-    boolean checking;
+    private long cursor,checkedAt;
+    private final UsageEvents.Event event=new UsageEvents.Event();
+    private boolean checking;
+    long nextCheck(){return checking?Math.max(1L,checkedAt+5000L-android.os.SystemClock.elapsedRealtime()):5000L;}
     static Set<String> list(Context c){return prefs(c).getStringSet("games",Collections.emptySet());}
     static boolean enabled(Context c){return prefs(c).getBoolean("autoGame",true);}
     static boolean fixed(Context c){return prefs(c).getBoolean("gameFixed",false);}
@@ -32,6 +34,9 @@ final class Games {
         try {
             if(!c.getSystemService(PowerManager.class).isInteractive()||
                     c.getSystemService(KeyguardManager.class).isKeyguardLocked()||!access(c))return clear();
+            long tick=android.os.SystemClock.elapsedRealtime();
+            if(checking && tick-checkedAt<5000L)return state.active(selected);
+            checkedAt=tick;
             long now=System.currentTimeMillis();
             if(cursor==0 || cursor>now || now-cursor>120000){
                 state.clear();
@@ -39,7 +44,7 @@ final class Games {
             }
             UsageEvents events=c.getSystemService(UsageStatsManager.class).queryEvents(cursor,now);
             if(events==null)return clear();
-            UsageEvents.Event ev=new UsageEvents.Event();
+            UsageEvents.Event ev=event;
             while(events.getNextEvent(ev)){
                 switch(ev.getEventType()){
                     case UsageEvents.Event.ACTIVITY_RESUMED:
@@ -57,3 +62,4 @@ final class Games {
         }catch(RuntimeException ignored){return clear();}
     }
 }
+

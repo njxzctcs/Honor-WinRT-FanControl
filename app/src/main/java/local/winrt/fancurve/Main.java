@@ -22,6 +22,7 @@ public final class Main extends Activity {
     LinearLayout fixedBox,gearBox,panel,smooth;
     Switch enableGame,keep,fixedToggle;
     void styleTab(TextView v,boolean on){
+        if(v.getBackground()!=null&&v.isSelected()==on)return;
         v.setTextColor(on?white:muted);
         v.setBackground(box(on?green:0x00000000,13));
         v.setGravity(Gravity.CENTER);
@@ -74,7 +75,7 @@ public final class Main extends Activity {
         LinearLayout choose=group(card,true,0xffe4f5f0,13);
         flex(text(choose,"游戏白名单",16,green,true));
         gameSummary=text(choose,"",14,green,true);
-        choose.setOnClickListener(v->startActivity(new Intent(this,Picker.class)));
+        choose.setOnClickListener(v->{inPicker=true;startActivity(new Intent(this,Picker.class));});
         fixedBox=group(card,false,0,0);
         fixedToggle=new Switch(this);fixedToggle.setText("使用固定档位代替游戏曲线");
         fixedToggle.setTextSize(15);fixedToggle.setTextColor(ink);
@@ -127,7 +128,7 @@ public final class Main extends Activity {
     }
     void flex(View v){v.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));}
     void gap(LinearLayout l,int d){l.addView(new View(this),new LinearLayout.LayoutParams(-1,dp(d)));}
-    final Runnable refresh=new Runnable(){public void run(){render();timer.postDelayed(this,1500);}};
+    final Runnable refresh=new Runnable(){public void run(){render();timer.postDelayed(this,3000);}};
     public void onCreate(Bundle b){
         super.onCreate(b);gameTab=b!=null&&b.getBoolean("gameTab");a=read(this,gameTab);
         LinearLayout screen=group(null,false,0,0);
@@ -155,6 +156,18 @@ public final class Main extends Activity {
         gap(card,6);
         graph=new Graph();card.addView(graph,new LinearLayout.LayoutParams(-1,dp(112)));
         summary=text(card,"",13,0xffaaf5dc,false);
+        gap(root,12);
+        LinearLayout startup=group(root,false,white,13);
+        Switch auto=new Switch(this);
+        auto.setText("开机自动启动调速");auto.setTextSize(16);auto.setTextColor(ink);
+        auto.setChecked(Boot.enabled(this));
+        startup.addView(auto,new LinearLayout.LayoutParams(-1,dp(42)));
+        TextView hint=text(startup,"",13,muted,false);
+        hint.setText(prefs(this).getString("bootStatus","首次解锁后生效。手动停止只影响本次开机。"));
+        auto.setOnCheckedChangeListener((v,on)->{
+            prefs(this).edit().putBoolean("bootEnabled",on).remove("bootStatus").apply();
+            hint.setText(on?"首次解锁后生效。手动停止只影响本次开机。":"下次开机需手动启动调速。");
+        });
         gap(root,12);
         gamePanel(root);
         panel=group(root,false,white,16);
@@ -219,7 +232,7 @@ public final class Main extends Activity {
         SharedPreferences.Editor edit=prefs(this).edit();
         for(int i=0;i<a.length;i++)edit.putInt(Curve.key(gameTab,i),a[i]);
         edit.putBoolean(Curve.holdKey(gameTab),keep.isChecked()).apply();
-        if(Control.active!=null&&Control.active.gaming==gameTab)Control.active.apply(true);
+        if(Control.active!=null)Control.active.apply(true);
         render();
     }
     void toggle(){
@@ -240,7 +253,9 @@ public final class Main extends Activity {
     }
     void render(){
         if(changing)return;
-        Curve c=new Curve(a);reading=temp(this);floor=hold(this,gameTab);
+        Curve c=new Curve(a);
+        Intent sample=battery(this);
+        reading=temp(sample);floor=hold(this,gameTab,sample);
         styleTab(normalTab,!gameTab);styleTab(playTab,gameTab);
         panelTitle.setText(gameTab?"游戏参数":"日常参数");
         boolean fixed=gameTab&&fixedToggle.isChecked();
@@ -280,12 +295,24 @@ public final class Main extends Activity {
         graph.invalidate();
         start.setEnabled(valid||active);
         start.setText(active?"停止并还原":!ok?"查看授权方式":recover?"还原上次设置":"启动曲线控制");
-        start.setBackground(box(active?ink:green,15));
+        if(start.getTag()==null||!Boolean.valueOf(active).equals(start.getTag())){
+            start.setTag(active);start.setBackground(box(active?ink:green,15));
+        }
         note.setText(!valid?"仅适配荣耀 WIN RT（AAK-AN00）":!ok?"需要一次 ADB 授权":!Control.message.isEmpty()?Control.message:
             recover?"上次控制意外中断，请先还原设置":active?(game?"游戏策略生效中":"日常曲线生效中"):"启动后自动匹配前台应用，停止时还原原设置");
         notify.setVisibility(getSystemService(NotificationManager.class).areNotificationsEnabled()?View.GONE:View.VISIBLE);
     }
-    protected void onResume(){super.onResume();refresh.run();}
+    // Let Android drop this activity when it has been hidden for a while.
+    private final Runnable releaseUi=()->{
+        if(Control.active!=null&&!isFinishing()&&!isDestroyed()&&!isChangingConfigurations()&&isTaskRoot()&&!this.inPicker)finish();
+    };
+    private boolean inPicker;
+    protected void onStop(){
+        super.onStop();
+        if(Control.active!=null&&!inPicker&&!isFinishing()&&!isChangingConfigurations())timer.postDelayed(releaseUi,30000);
+    }
+    protected void onDestroy(){timer.removeCallbacksAndMessages(null);super.onDestroy();}
+    protected void onResume(){super.onResume();inPicker=false;timer.removeCallbacks(releaseUi);refresh.run();}
     protected void onPause(){timer.removeCallbacks(refresh);super.onPause();}
     final class Graph extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -331,3 +358,4 @@ public final class Main extends Activity {
         }
     }
 }
+

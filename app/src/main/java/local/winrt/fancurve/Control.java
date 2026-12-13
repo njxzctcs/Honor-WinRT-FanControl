@@ -13,17 +13,55 @@ public final class Control extends Service {
     final Ramp ramp=new Ramp();
     final Games games=new Games();
     boolean gaming;
+    private Curve daily,play;
+    private Intent sample;
+    private long sampledAt;
+    private int lastT=-999,lastRun=-1,lastGear=-1;
+    private int bootWait;
+    private boolean bootStart;
+    private final Runnable begin=()->beginControl();
+    void beginControl(){
+        if(ended)return;
+        try{
+            if(!granted(this))throw new IllegalStateException();
+            sample=battery(this);sampledAt=SystemClock.elapsedRealtime();
+            if(!valid(this)||temp(sample)==-999){
+                if(bootStart && bootWait++<6){h.postDelayed(begin,5000);return;}
+                throw new IllegalStateException();
+            }
+            save(this);
+            IntentFilter actions=new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+            actions.addAction(Intent.ACTION_SCREEN_OFF);
+            actions.addAction(Intent.ACTION_USER_PRESENT);
+            actions.addAction(Intent.ACTION_SCREEN_ON);
+            registerReceiver(updates,actions,Context.RECEIVER_NOT_EXPORTED);
+            registered=true;
+            prefs(this).edit().remove("bootStatus").apply();
+            loop.run();
+        }catch(RuntimeException e){
+            if(bootStart)prefs(this).edit().putString("bootStatus","开机初始化失败，请手动启动").apply();
+            finishControl("启动失败，请检查权限");
+        }
+    }
     void schedule(){
         h.removeCallbacks(loop);
         if(ended)return;
         long until=ramp.nextChange-SystemClock.elapsedRealtime();
-        long period=games.checking?2000L:5000L;
+        boolean awake=getSystemService(PowerManager.class).isInteractive();
+        if(!awake){h.postDelayed(loop,30000L);return;}
+        long period=games.nextCheck();
         h.postDelayed(loop,until>0?Math.min(period,until):period);
     }
     boolean ended,registered;
     final BroadcastReceiver updates=new BroadcastReceiver(){
         public void onReceive(Context c,Intent event){
-            if(!ended && active==Control.this)apply(false);
+            if(ended || active!=Control.this)return;
+            if(Intent.ACTION_BATTERY_CHANGED.equals(event.getAction())){
+                boolean changed=temp(event)!=temp(sample)||charging(event)!=charging(sample);
+                sample=event;sampledAt=SystemClock.elapsedRealtime();
+                if(!changed)return;
+            }
+            apply(false);
         }
     };
     String last="";
@@ -51,23 +89,22 @@ public final class Control extends Service {
         startForeground(8,notification("读取电池温度"));
         if(active==null){
             active=this;message="";
-            try{
-                if(!valid(this)||!granted(this))throw new IllegalStateException("请核对机型和设置权限");
-                save(this);
-                IntentFilter actions=new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
-                actions.addAction(Intent.ACTION_SCREEN_OFF);
-                actions.addAction(Intent.ACTION_USER_PRESENT);
-                registerReceiver(updates,actions,Context.RECEIVER_NOT_EXPORTED);
-                registered=true;
-                loop.run();
-            }catch(RuntimeException e){finishControl("启动失败，请检查权限");}
+            bootStart=intent!=null&&Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction());
+            beginControl();
         }
         return ended?START_NOT_STICKY:START_STICKY;
     }
     void apply(boolean reset){
-        if(ended)return;
+        if(ended||!registered)return;
         try {
-            int t=temp(this);
+            long now=SystemClock.elapsedRealtime();
+            if(sample==null||now-sampledAt>=5000){
+                sample=battery(this);sampledAt=now;
+            }
+            int t=temp(sample);
+            if(reset||daily==null){
+                daily=new Curve(read(this,false));play=new Curve(read(this,true));
+            }
             if(t==-999)throw new IllegalStateException("无法读取电池温度");
             if(value>=0 && (get(this,MODE)!=1 || get(this,SWITCH)!=(value>0?1:0)
                     || (value>0 && get(this,SPEED)!=value))){
@@ -77,9 +114,8 @@ public final class Control extends Service {
             }
             boolean previous=gaming;
             gaming=games.current(this);
-            long now=SystemClock.elapsedRealtime();
             int v=gaming&&Games.fixed(this)?ramp.fixed(Games.gear(this),now):
-                    ramp.update(new Curve(read(this,gaming)),t,hold(this,gaming),now,reset||previous!=gaming);
+                    ramp.update(gaming?play:daily,t,hold(this,gaming,sample),now,reset||previous!=gaming);
             if(v!=value && v==0){
                 put(this,SWITCH,0);put(this,MODE,1);
             } else if(v!=value){
@@ -87,8 +123,11 @@ public final class Control extends Service {
             }
             value=v;
             schedule();
+            int run=get(this,RUN);
+            if(previous==gaming&&t==lastT&&run==lastRun&&v==lastGear)return;
+            lastT=t;lastRun=run;lastGear=v;
             String msg=(t/10f)+" ℃   ·   "+(v==0?"低温待机":"目标 "+v+" 档")+
-              (get(this,RUN)==1?"   ·   运转中":"   ·   未运转");
+              (run==1?"   ·   运转中":"   ·   未运转");
             if(previous!=gaming||!msg.equals(last)){nm.notify(8,notification(msg));last=msg;}
         }catch(RuntimeException e){finishControl("温度或风扇设置异常，调速已停止");}
     }
@@ -106,3 +145,5 @@ public final class Control extends Service {
         super.onDestroy();
     }
 }
+
+
