@@ -16,7 +16,7 @@ public final class Main extends Activity {
     TextView[] labels=new TextView[Curve.DEFAULT.length];
     SeekBar[] bars=new SeekBar[Curve.DEFAULT.length];
     Button start;
-    TextView gameSummary,gameAccess,gameLevel,gameHint;
+    TextView gameSummary,gameAccess,gameLevel,gameHint,recognition;
     boolean gameTab,changing;
     TextView normalTab,playTab,panelTitle,gearTitle;
     LinearLayout fixedBox,gearBox,panel,smooth;
@@ -101,6 +101,8 @@ public final class Main extends Activity {
             }
         });
         gap(card,8);gameHint=text(card,"",13,muted,false);
+        recognition=text(card,"",13,green,true);
+        recognition.setPadding(0,dp(7),0,0);
         gameAccess=text(card,"",14,green,true);
         gameAccess.setPadding(0,dp(10),0,dp(4));
         gameAccess.setOnClickListener(v->openUsage());
@@ -276,7 +278,10 @@ public final class Main extends Activity {
             count==0?"选择白名单应用后，进入游戏自动切换。上方标签仅用于编辑与预览。":
             !allowed?"授权后可识别前台应用。当前仍按日常曲线调速。":
             Games.fixed(this)?"游戏使用固定档位，不随温度升高。退出游戏后恢复日常曲线。":
-            "白名单应用在前台时使用游戏曲线，其余时间使用日常曲线。");
+            "白名单游戏保持活动时，小窗和悬浮工具不会直接切回日常曲线。");
+        boolean tracking=active&&Games.enabled(this)&&allowed&&count>0;
+        recognition.setVisibility(tracking?View.VISIBLE:View.GONE);
+        if(tracking)recognition.setText(svc.games.status());
         gameAccess.setText(allowed?"使用情况访问权限已开启  ›":"授权识别前台应用  ›");
         int run=get(this,RUN),target=live?svc.value:fixed?Games.gear(this):c.target(reading,false,floor);
         tempView.setText(reading==-999?"—":(reading/10f)+" ℃");
