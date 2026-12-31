@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.winrt.fancurve" android:versionCode="9" android:versionName="1.5.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.winrt.fancurve" android:versionCode="10" android:versionName="1.5.4">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"/>
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
@@ -24,7 +24,7 @@
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
         </receiver>
         <service android:name=".Control" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-controlled local cooling fan curve based on battery temperature on HONOR WIN RT"/>
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-controlled local cooling fan curve based on battery temperature on HONOR WIN series"/>
         </service>
     </application>
 </manifest>

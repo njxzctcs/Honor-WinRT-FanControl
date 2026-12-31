@@ -127,7 +127,7 @@ public final class Control extends Service {
             if(previous==gaming&&t==lastT&&run==lastRun&&v==lastGear)return;
             lastT=t;lastRun=run;lastGear=v;
             String msg=(t/10f)+" ℃   ·   "+(v==0?"低温待机":"目标 "+v+" 档")+
-              (run==1?"   ·   运转中":"   ·   未运转");
+              (run==1?"   ·   运转中":run==0?"   ·   未运转":"   ·   状态未知");
             if(previous!=gaming||!msg.equals(last)){nm.notify(8,notification(msg));last=msg;}
         }catch(RuntimeException e){finishControl("温度或风扇设置异常，调速已停止");}
     }

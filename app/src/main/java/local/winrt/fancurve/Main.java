@@ -20,7 +20,7 @@ public final class Main extends Activity {
     boolean gameTab,changing;
     TextView normalTab,playTab,panelTitle,gearTitle;
     LinearLayout fixedBox,gearBox,panel,smooth;
-    Switch enableGame,keep,fixedToggle;
+    Switch enableGame,keep,fixedToggle,auto;
     void styleTab(TextView v,boolean on){
         if(v.getBackground()!=null&&v.isSelected()==on)return;
         v.setTextColor(on?white:muted);
@@ -140,6 +140,12 @@ public final class Main extends Activity {
         sv.addView(root,new ScrollView.LayoutParams(-1,-2));
         LinearLayout head=group(root,true,0,0);
         flex(text(head,"风扇曲线",25,ink,true));status=text(head,"",13,green,true);
+        if(PROFILE.experimental()){
+            gap(root,6);
+            text(root,PROFILE.name+" · 实验性适配（"+Build.MODEL+"）\n"+
+                (PROFILE==FanProfile.WIN2?"仅请求系统总档位，不能分别控制两颗风扇。":"尚未实机验证，请先试用。")+
+                "请确认风扇响应和停止还原正常后再开启自启。",13,0xff855115,false);
+        }
         gap(root,12);
         LinearLayout tabs=group(root,true,0xffdfe9ed,4);
         normalTab=text(tabs,"日常曲线",16,ink,true);flex(normalTab);
@@ -160,12 +166,12 @@ public final class Main extends Activity {
         summary=text(card,"",13,0xffaaf5dc,false);
         gap(root,12);
         LinearLayout startup=group(root,false,white,13);
-        Switch auto=new Switch(this);
+        auto=new Switch(this);
         auto.setText("开机自动启动调速");auto.setTextSize(16);auto.setTextColor(ink);
         auto.setChecked(Boot.enabled(this));
         startup.addView(auto,new LinearLayout.LayoutParams(-1,dp(42)));
         TextView hint=text(startup,"",13,muted,false);
-        hint.setText(prefs(this).getString("bootStatus","首次解锁后生效。手动停止只影响本次开机。"));
+        hint.setText(auto.isChecked()?prefs(this).getString("bootStatus","首次解锁后生效。手动停止只影响本次开机。"):"下次开机需手动启动调速。");
         auto.setOnCheckedChangeListener((v,on)->{
             prefs(this).edit().putBoolean("bootEnabled",on).remove("bootStatus").apply();
             hint.setText(on?"首次解锁后生效。手动停止只影响本次开机。":"下次开机需手动启动调速。");
@@ -266,7 +272,9 @@ public final class Main extends Activity {
         smooth.setVisibility(fixed?View.GONE:View.VISIBLE);
         panel.setVisibility(fixed?View.GONE:View.VISIBLE);
         Control svc=Control.active;
-        boolean active=svc!=null, ok=granted(this), valid=valid(this), recover=saved(this)&&!active;
+        String issue=problem(this);
+        boolean active=svc!=null, ok=granted(this), valid=issue==null, recover=saved(this)&&!active;
+        auto.setEnabled(valid||auto.isChecked());
         boolean game=active&&svc.gaming;
         boolean live=active&&game==gameTab;
         gearTitle.setText(live?"目标档位":"预览档位");
@@ -287,7 +295,7 @@ public final class Main extends Activity {
         tempView.setText(reading==-999?"—":(reading/10f)+" ℃");
         gear.setText(reading==-999||target<0?"—":target+" 档");
         info.setText((live?(game?"游戏调速":"日常调速"):(gameTab?"游戏预览":"日常预览"))+"    ·    "+(run==1?"风扇运转中":run==0?"风扇未运转":"运行状态未知"));
-        status.setText(!valid?"机型不匹配":!ok?"等待授权":game?"●  游戏中":active?"●  日常中":"未启动");
+        status.setText(PROFILE==FanProfile.UNKNOWN?"机型不匹配":!valid?"参数异常":!ok?"等待授权":game?"●  游戏中":active?"●  日常中":"未启动");
         summary.setText((floor?"充电最低 "+c.base+" 档     ":((c.start-c.gap)+" ℃ 停转     "+c.start+" ℃ 开转     "))+
             String.format(java.util.Locale.ROOT,"%.1f ℃ 满档",c.full()));
         if(fixed)summary.setText("游戏固定 "+target+" 档    ·    不跟随温度变化");
@@ -299,11 +307,11 @@ public final class Main extends Activity {
         }
         graph.invalidate();
         start.setEnabled(valid||active);
-        start.setText(active?"停止并还原":!ok?"查看授权方式":recover?"还原上次设置":"启动曲线控制");
+        start.setText(active?"停止并还原":!valid?"暂不可用":!ok?"查看授权方式":recover?"还原上次设置":"启动曲线控制");
         if(start.getTag()==null||!Boolean.valueOf(active).equals(start.getTag())){
             start.setTag(active);start.setBackground(box(active?ink:green,15));
         }
-        note.setText(!valid?"仅适配荣耀 WIN RT（AAK-AN00）":!ok?"需要一次 ADB 授权":!Control.message.isEmpty()?Control.message:
+        note.setText(!valid?Build.MODEL+" · "+issue+"，已禁止写入":!ok?"需要一次 ADB 授权":!Control.message.isEmpty()?Control.message:
             recover?"上次控制意外中断，请先还原设置":active?(game?"游戏策略生效中":"日常曲线生效中"):"启动后自动匹配前台应用，停止时还原原设置");
         notify.setVisibility(getSystemService(NotificationManager.class).areNotificationsEnabled()?View.GONE:View.VISIBLE);
     }

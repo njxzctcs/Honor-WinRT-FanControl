@@ -4,7 +4,9 @@ import android.content.*;
 import static local.winrt.fancurve.Device.*;
 
 public final class Boot extends BroadcastReceiver {
-    static boolean enabled(Context c){return prefs(c).getBoolean("bootEnabled",true);}
+    static boolean enabled(Context c){
+        return PROFILE!=FanProfile.UNKNOWN && prefs(c).getBoolean("bootEnabled",PROFILE.bootDefault());
+    }
     public void onReceive(Context c,Intent intent){
         if(!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction()) || !enabled(c) || Control.active!=null)return;
         String issue="系统未允许后台启动，请手动启动曲线控制";

@@ -10,6 +10,21 @@ public class Test {
         count++;
     }
     public static void main(String[] args){
+        check(FanProfile.find("AAK-AN00")==FanProfile.RT);
+        check(FanProfile.find("AAP-AN00")==FanProfile.WIN);
+        check(FanProfile.find("BRM-AN00")==FanProfile.WIN2);
+        check(FanProfile.find("BRT-AN00")==FanProfile.RT2);
+        for(String model:new String[]{null,"","BRM-AN01","BRT-AN00-X","brm-an00","WIN2"}){
+            FanProfile p=FanProfile.find(model);
+            check(p==FanProfile.UNKNOWN && !p.bootDefault() && !p.experimental() && p.problem(1,50,1)!=null);
+        }
+        for(FanProfile p:new FanProfile[]{FanProfile.RT,FanProfile.WIN,FanProfile.WIN2,FanProfile.RT2}){
+            check(p.bootDefault()==(p==FanProfile.RT) && p.experimental()==(p!=FanProfile.RT));
+            for(int mode=-1;mode<=2;mode++)for(int speed=-1;speed<=101;speed++)for(int power=-1;power<=2;power++){
+                boolean valid=(mode==0||mode==1)&&(power==0||power==1)&&speed>=0&&speed<=100;
+                check((p.problem(mode,speed,power)==null)==valid);
+            }
+        }
         check(c.target(319,false)==0 && c.target(320,false)==40 && c.target(301,true)==40);
         check(c.target(300,true)==0 && c.target(345,false)==65 && c.target(380,true)==100 && c.full()==38);
         check(c.target(260,false,true)==40 && c.target(260,true,false)==0);
@@ -110,7 +125,7 @@ public class Test {
         check(r.update(g,340,false,4000,false)==100);
         check(r.update(c,340,false,6000,true)==100 && r.nextChange==26000);
         check(r.update(c,340,false,26000,false)==60);
-        System.out.println("Curve, Ramp and GameState tests OK: "+count+" checks");
+        System.out.println("FanProfile, Curve, Ramp and GameState tests OK: "+count+" checks");
     }
 }
 

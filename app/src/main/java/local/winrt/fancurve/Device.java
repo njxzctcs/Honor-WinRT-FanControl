@@ -5,16 +5,19 @@ import android.provider.Settings;
 import android.content.pm.PackageManager;
 
 final class Device {
+    static final FanProfile PROFILE=FanProfile.find(Build.MODEL);
     static final String MODE="thermal_fan_set_mode", SPEED="thermal_fan_speed",
       SWITCH="thermal_fan_set_state", RUN="thermal_fan_running_state";
     static final String PERM="android.permission.WRITE_SECURE_SETTINGS";
     static boolean granted(Context c){return c.checkSelfPermission(PERM)==PackageManager.PERMISSION_GRANTED;}
-    static int get(Context c,String k){return Settings.Global.getInt(c.getContentResolver(),k,-1);}
-    static boolean valid(Context c){
-        int m=get(c,MODE),s=get(c,SPEED),w=get(c,SWITCH);
-        return "AAK-AN00".equals(Build.MODEL) && (w==0||w==1) && (m==0||m==1) && s>=0 && s<=100;
+    static int get(Context c,String k){
+        try{return Settings.Global.getInt(c.getContentResolver(),k,-1);}
+        catch(SecurityException unavailable){return -1;}
     }
+    static String problem(Context c){return PROFILE.problem(get(c,MODE),get(c,SPEED),get(c,SWITCH));}
+    static boolean valid(Context c){return problem(c)==null;}
     static void put(Context c,String k,int n){
+        if(!valid(c))throw new IllegalStateException("风扇参数不兼容");
         if(!(k.equals(SPEED)?n>=0&&n<=100:(k.equals(SWITCH)||k.equals(MODE))&&(n==0||n==1)))
             throw new IllegalArgumentException("参数超出范围");
         if(get(c,k)==n)return;
@@ -44,16 +47,18 @@ final class Device {
     static boolean saved(Context c){return prefs(c).contains("oldMode");}
     static void save(Context c){
         if(saved(c))return;
-        if(!prefs(c).edit().putInt("oldMode",get(c,MODE)).putInt("oldSpeed",get(c,SPEED))
-            .putInt("oldSwitch",get(c,SWITCH)).commit())throw new IllegalStateException("未能保存原设置");
+        int m=get(c,MODE),s=get(c,SPEED),w=get(c,SWITCH);
+        if(PROFILE.problem(m,s,w)!=null || !prefs(c).edit().putInt("oldMode",m).putInt("oldSpeed",s)
+            .putInt("oldSwitch",w).commit())throw new IllegalStateException("未能保存原设置");
     }
     static void restore(Context c){
         if(!saved(c))return;
         SharedPreferences p=prefs(c);
-        int w=p.getInt("oldSwitch",-1);
+        int w=p.getInt("oldSwitch",-1),s=p.getInt("oldSpeed",-1),m=p.getInt("oldMode",-1);
+        if(PROFILE.problem(m,s,w)!=null)throw new IllegalStateException("原设置无效");
         if(w==0) put(c,SWITCH,0);
-        put(c,SPEED,p.getInt("oldSpeed",-1));
-        put(c,MODE,p.getInt("oldMode",-1));
+        put(c,SPEED,s);
+        put(c,MODE,m);
         if(w==1)put(c,SWITCH,1);
         p.edit().remove("oldMode").remove("oldSpeed").remove("oldSwitch").commit();
     }
